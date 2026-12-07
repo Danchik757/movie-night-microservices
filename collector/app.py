@@ -6,8 +6,9 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 
 config = json.loads(Path(__file__).with_name("config.json").read_text())
-DATA = Path(__file__).parent / "data"
-app = FastAPI(title="Movie Night Collector")
+DATA = Path(__file__).parent / config["data_dir"]
+BATCH_LIMIT = int(config["batch_limit"])
+app = FastAPI(title=f"Movie Night Collector — {config['source']}")
 
 
 def rows(kind):
@@ -23,7 +24,7 @@ def health():
 
 
 @app.get("/batch/{kind}")
-def batch(kind: str, offset: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=2000)):
+def batch(kind: str, offset: int = Query(0, ge=0), limit: int = Query(BATCH_LIMIT, ge=1, le=BATCH_LIMIT)):
     records = rows(kind)
     result = {"kind": kind, "offset": offset, "total": len(records), "items": records[offset:offset + limit]}
     log = Path(os.environ.get("COLLECTOR_LOG", "/data/downloads.jsonl"))

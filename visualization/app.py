@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 
 config = json.loads(Path(__file__).with_name("config.json").read_text())
@@ -14,4 +14,8 @@ def health():
 
 @app.get("/", response_class=HTMLResponse)
 def home():
-    return Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    try:
+        html = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    except OSError as exc:
+        raise HTTPException(503, "Страница интерфейса недоступна") from exc
+    return html.replace("__MASTER_URL__", json.dumps(config["gateway_browser_url"]))

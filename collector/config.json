@@ -1,1 +1,1 @@
-{"source": "MovieLens latest-small CSV", "batch_limit": 2000}
+{"source": "MovieLens latest-small CSV", "data_dir": "data", "batch_limit": 2000}

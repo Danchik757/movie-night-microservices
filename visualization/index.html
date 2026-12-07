@@ -10,7 +10,7 @@ body{font:16px system-ui,sans-serif;background:#f5f2eb;color:#252525;margin:0}ma
 <section class="card"><h2>3. Рекомендации</h2><button onclick="recommend()">Подобрать фильмы</button><div id="results"></div></section>
 <p id="message"></p></main>
 <script>
-const API='http://localhost:8000'; const choices=new Map();
+const API=__MASTER_URL__; const choices=new Map();
 async function call(path,method='GET',body){const r=await fetch(API+path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error((await r.text()).slice(0,300));return r.json()}
 function message(text,error=false){let e=document.querySelector('#message');e.textContent=text;e.className=error?'error':''}
 async function status(){try{const x=await call('/status');document.querySelector('#status').textContent=`В базе: ${x.storage.movies} фильмов, ${x.storage.ratings} оценок. Модель: ${x.model.status}.`;}catch(e){message(e.message,true)}}

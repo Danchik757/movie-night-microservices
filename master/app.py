@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field
 from common.net import request, url
 
 config = json.loads(Path(__file__).with_name("config.json").read_text())
-app = FastAPI(title="Movie Night API Gateway")
+BATCH_SIZE = int(config["batch_size"])
+app = FastAPI(title=f"Кино на вечер — {config['role']}", description="Сценарии: " + ", ".join(config["scenarios"]))
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:8080", "http://127.0.0.1:8080"], allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
 
@@ -37,7 +38,7 @@ async def status():
 
 
 @app.post("/import/{kind}")
-async def import_batch(kind: str, offset: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=2000)):
+async def import_batch(kind: str, offset: int = Query(0, ge=0), limit: int = Query(BATCH_SIZE, ge=1, le=BATCH_SIZE)):
     batch = await request("GET", url("collector"), f"/batch/{kind}", params={"offset": offset, "limit": limit})
     saved = await request("POST", url("storage"), f"/{kind}/batch", json={"items": batch["items"]})
     return {"kind": kind, "offset": offset, "total": batch["total"], **saved}
@@ -47,10 +48,10 @@ async def import_batch(kind: str, offset: int = Query(0, ge=0), limit: int = Que
 async def import_all():
     result = {}
     for kind in ("movies", "ratings"):
-        first = await request("GET", url("collector"), f"/batch/{kind}", params={"offset": 0, "limit": 2000})
+        first = await request("GET", url("collector"), f"/batch/{kind}", params={"offset": 0, "limit": BATCH_SIZE})
         total_saved = 0
-        for offset in range(0, first["total"], 2000):
-            batch = first if offset == 0 else await request("GET", url("collector"), f"/batch/{kind}", params={"offset": offset, "limit": 2000})
+        for offset in range(0, first["total"], BATCH_SIZE):
+            batch = first if offset == 0 else await request("GET", url("collector"), f"/batch/{kind}", params={"offset": offset, "limit": BATCH_SIZE})
             saved = await request("POST", url("storage"), f"/{kind}/batch", json={"items": batch["items"]})
             total_saved += saved["saved"]
         result[kind] = total_saved
@@ -64,8 +65,14 @@ async def movies(q: str = "", limit: int = Query(30, ge=1, le=100), offset: int 
 
 @app.post("/train")
 async def train():
+    await request("POST", url("ml"), "/models")
     data = await request("GET", url("storage"), "/export")
     return await request("POST", url("ml"), "/train", json=data)
+
+
+@app.post("/models")
+async def create_model():
+    return await request("POST", url("ml"), "/models")
 
 
 @app.post("/recommend")
