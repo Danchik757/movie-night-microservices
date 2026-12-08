@@ -1,11 +1,12 @@
 import json
 import os
 from pathlib import Path
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from common.net import request, url
 from fastapi import HTTPException
+from master.report import build_pdf
 
 config = json.loads(Path(__file__).with_name("config.json").read_text())
 BATCH_SIZE = int(config["batch_size"])
@@ -103,3 +104,18 @@ async def recommend(payload: RecommendInput):
 @app.get("/history")
 async def history(limit: int = Query(20, ge=1, le=100)):
     return await request("GET", url("storage"), "/history", params={"limit": limit})
+
+
+@app.post("/recommend/pdf")
+async def recommendation_pdf(payload: RecommendInput):
+    result = await request("POST", url("ml"), "/recommend", json=payload.model_dump())
+    selected = []
+    for choice in payload.choices:
+        movie = await request("GET", url("storage"), f"/movies/{choice.movieId}")
+        selected.append({"title": movie["title"], "rating": choice.rating})
+    pdf = build_pdf(selected, result["items"])
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="movie-night-recommendations.pdf"'},
+    )

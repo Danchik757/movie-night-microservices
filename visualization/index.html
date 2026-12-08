@@ -85,6 +85,7 @@
     .empty { color: var(--muted); padding: 23px 0; font-size: .9rem; }
     .recommend-panel { margin-top: 18px; background: linear-gradient(115deg, #23223d, #1a1b30); }
     .recommend-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+    .recommend-actions { display: flex; flex-wrap: wrap; gap: 9px; justify-content: flex-end; }
     .recommend-head p { margin-bottom: 0; }
     .results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
     .result { display: flex; align-items: center; gap: 15px; min-height: 83px; padding: 14px; border: 1px solid #494460; border-radius: 12px; background: #17182b; }
@@ -120,7 +121,7 @@
       .stat:last-child { grid-column: 1 / -1; }
       .panel { padding: 20px 17px; }
       .search-row, .recommend-head { flex-direction: column; }
-      .search-row .btn, .recommend-head .btn { width: 100%; }
+      .search-row .btn, .recommend-actions, .recommend-actions .btn { width: 100%; }
       .film { align-items: flex-start; flex-direction: column; }
       .film-controls { width: 100%; }
       .film-controls .btn { flex: 1; }
@@ -172,7 +173,10 @@
     <section class="panel recommend-panel" aria-labelledby="recommend-title">
       <div class="recommend-head">
         <div><h3 id="recommend-title">Что посмотреть?</h3><p>Подборка появится после того, как вы оцените хотя бы один фильм.</p></div>
-        <button class="btn" id="recommend-button" type="button">Подобрать фильмы</button>
+        <div class="recommend-actions">
+          <button class="btn" id="recommend-button" type="button">Подобрать фильмы</button>
+          <button class="btn secondary" id="download-button" type="button" disabled>Скачать PDF</button>
+        </div>
       </div>
       <div class="results" id="results" aria-live="polite"></div>
     </section>
@@ -225,6 +229,8 @@
       message('Выполняется…');
       try {
         await call(path, 'POST');
+        $('#results').innerHTML = '';
+        $('#download-button').disabled = true;
         message(success);
         await status();
         await loadHistory();
@@ -234,6 +240,8 @@
     function renderPicked() {
       const root = $('#picked');
       root.innerHTML = '';
+      $('#download-button').disabled = true;
+      $('#results').innerHTML = '';
       if (!choices.size) {
         root.innerHTML = '<li class="empty">Вы пока не оценили ни одного фильма.</li>';
         return;
@@ -312,7 +320,34 @@
           root.append(card);
         }
         message('Подборка готова.');
+        $('#download-button').disabled = false;
         await loadHistory();
+      } catch (error) { message(error.message, true); }
+      finally { button.disabled = false; }
+    }
+    async function downloadPdf() {
+      const button = $('#download-button');
+      button.disabled = true;
+      message('Готовим PDF…');
+      try {
+        const response = await fetch(API + '/recommend/pdf', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            choices: [...choices.values()].map(({movieId, rating}) => ({movieId, rating})),
+            limit: 10
+          })
+        });
+        if (!response.ok) throw new Error((await response.text()).slice(0, 300));
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'movie-night-recommendations.pdf';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        message('PDF скачан.');
       } catch (error) { message(error.message, true); }
       finally { button.disabled = false; }
     }
@@ -334,6 +369,7 @@
     $('#train-button').onclick = () => run('/train', $('#train-button'), 'Модель обучена.');
     $('#search-button').onclick = search;
     $('#recommend-button').onclick = recommend;
+    $('#download-button').onclick = downloadPdf;
     $('#history-button').onclick = loadHistory;
     $('#api-docs').href = API + '/docs';
     $('#query').addEventListener('keydown', event => { if (event.key === 'Enter') search(); });
