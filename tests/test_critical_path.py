@@ -49,6 +49,7 @@ class VisualizationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('const API="http://localhost:8000";', response.text)
         self.assertNotIn("__MASTER_URL__", response.text)
+        self.assertIn("История действий", response.text)
 
 
 class StorageTests(unittest.TestCase):
@@ -61,6 +62,7 @@ class StorageTests(unittest.TestCase):
                 CREATE TABLE movies (movie_id INTEGER PRIMARY KEY, title TEXT NOT NULL, genres TEXT NOT NULL);
                 CREATE TABLE ratings (user_id INTEGER, movie_id INTEGER, rating REAL, PRIMARY KEY(user_id,movie_id));
                 CREATE INDEX ratings_movie ON ratings(movie_id);
+                CREATE TABLE scenario_history (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL);
             """)
         self.client = TestClient(storage_module.app)
 
@@ -74,6 +76,16 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.client.get("/stats").json(), {"movies": 3, "ratings": 4})
         self.assertEqual(self.client.post("/ratings", json={"userId": 1, "movieId": 999, "rating": 4}).status_code, 404)
         self.assertEqual(self.client.post("/ratings", json={"userId": 1, "movieId": 1, "rating": 5.5}).status_code, 422)
+
+    def test_scenario_history_is_saved_and_limited(self):
+        first = self.client.post("/history", json={"action": "search", "details": {"query": "Matrix", "count": 2}})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(self.client.post("/history", json={"action": "train", "details": {"movies": 3}}).status_code, 200)
+        items = self.client.get("/history", params={"limit": 1}).json()["items"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["action"], "train")
+        self.assertEqual(self.client.get("/history", params={"limit": 2}).json()["items"][1]["details"]["query"], "Matrix")
+        self.assertEqual(self.client.post("/history", json={"action": "unknown"}).status_code, 422)
 
 
 class MLTests(unittest.TestCase):

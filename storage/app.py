@@ -2,9 +2,11 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
+from typing import Literal
 
 config = json.loads(Path(__file__).with_name("config.json").read_text())
 DB = os.environ.get("STORAGE_DB", config["database"])
@@ -28,6 +30,7 @@ with connection() as db:
     CREATE TABLE IF NOT EXISTS movies (movie_id INTEGER PRIMARY KEY, title TEXT NOT NULL, genres TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS ratings (user_id INTEGER, movie_id INTEGER, rating REAL, PRIMARY KEY(user_id,movie_id));
     CREATE INDEX IF NOT EXISTS ratings_movie ON ratings(movie_id);
+    CREATE TABLE IF NOT EXISTS scenario_history (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL);
     """)
 
 
@@ -45,6 +48,11 @@ class Rating(BaseModel):
 
 class Batch(BaseModel):
     items: list[dict]
+
+
+class HistoryEvent(BaseModel):
+    action: Literal["import", "search", "train", "recommend"]
+    details: dict = Field(default_factory=dict)
 
 
 @app.get("/health")
@@ -133,3 +141,18 @@ def export():
 def stats():
     with connection() as db:
         return {"movies": db.execute("SELECT COUNT(*) FROM movies").fetchone()[0], "ratings": db.execute("SELECT COUNT(*) FROM ratings").fetchone()[0]}
+
+
+@app.post("/history")
+def add_history(event: HistoryEvent):
+    created_at = datetime.now(timezone.utc).isoformat()
+    with connection() as db:
+        cursor = db.execute("INSERT INTO scenario_history (created_at, action, details) VALUES (?,?,?)", (created_at, event.action, json.dumps(event.details, ensure_ascii=False)))
+        return {"id": cursor.lastrowid, "created_at": created_at, **event.model_dump()}
+
+
+@app.get("/history")
+def history(limit: int = Query(20, ge=1, le=100)):
+    with connection() as db:
+        rows = db.execute("SELECT id, created_at, action, details FROM scenario_history ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return {"items": [{"id": row["id"], "created_at": row["created_at"], "action": row["action"], "details": json.loads(row["details"])} for row in rows]}
