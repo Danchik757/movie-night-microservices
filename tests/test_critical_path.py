@@ -47,7 +47,7 @@ class VisualizationTests(unittest.TestCase):
     def test_page_uses_configured_master_url(self):
         response = TestClient(visualization_app).get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn('const API="http://localhost:8000";', response.text)
+        self.assertIn('const API = "http://localhost:8000";', response.text)
         self.assertNotIn("__MASTER_URL__", response.text)
         self.assertIn("История действий", response.text)
 
